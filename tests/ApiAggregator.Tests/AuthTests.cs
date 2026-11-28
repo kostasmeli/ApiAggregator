@@ -31,9 +31,17 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task EmptyFields_Returns400() =>
         Assert.Equal(HttpStatusCode.BadRequest, (await Post("", "")).StatusCode);
 
-    // shortcut: /api/statistics doesn't exist yet, but the fallback policy 401s before routing 404s; add the valid-token 200 test once it lands.
     [Fact]
     public async Task NoToken_Returns401() =>
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/api/statistics")).StatusCode);
-    
+
+    [Fact]
+    public async Task ValidToken_Returns200()
+    {
+        var token = (await (await Post("demo", "demo-password")).Content.ReadFromJsonAsync<Resp>())!.AccessToken;
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/statistics")).StatusCode);
+    }
 }
