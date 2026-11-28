@@ -8,3 +8,22 @@ Content-Type: application/json
   "username": "demo",
   "password": "<UserCredentials:Password from user-secrets>"
 }
+
+### Paste the accessToken from /auth/token here
+@token = <paste token>
+
+### Aggregate: city + query
+GET {{ApiAggregator_HostAddress}}/api/aggregate?city=athens&query=coldplay
+Authorization: Bearer {{token}}
+
+### Aggregate: news only, sorted by title
+GET {{ApiAggregator_HostAddress}}/api/aggregate?city=athens&query=coldplay&category=news&sortBy=title&order=asc
+Authorization: Bearer {{token}}
+
+### Aggregate: date range
+GET {{ApiAggregator_HostAddress}}/api/aggregate?query=coldplay&from=2024-01-01T00:00:00Z&to=2025-01-01T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Statistics
+GET {{ApiAggregator_HostAddress}}/api/statistics
+Authorization: Bearer {{token}}
