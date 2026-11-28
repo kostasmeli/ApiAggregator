@@ -1,1 +1,10 @@
 @ApiAggregator_HostAddress = http://localhost:5175
+
+### Get a JWT (demo credentials from user-secrets)
+POST {{ApiAggregator_HostAddress}}/auth/token
+Content-Type: application/json
+
+{
+  "username": "demo",
+  "password": "<UserCredentials:Password from user-secrets>"
+}

@@ -1,0 +1,39 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.IdentityModel.JsonWebTokens;
+
+namespace ApiAggregator.Tests;
+
+public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private record Resp(string AccessToken, DateTimeOffset ExpiresAt);
+
+    private Task<HttpResponseMessage> Post(string user, string pass) =>
+        factory.CreateClient().PostAsJsonAsync("/auth/token", new { username = user, password = pass });
+
+    [Fact]
+    public async Task ValidCredentials_ReturnsJwt()
+    {
+        var r = await Post("demo", "demo-password");
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var body = await r.Content.ReadFromJsonAsync<Resp>();
+        Assert.False(string.IsNullOrEmpty(body!.AccessToken));
+        var jwt = new JsonWebToken(body.AccessToken);
+        Assert.Equal("ApiAggregator", jwt.Issuer);
+        Assert.Contains("ApiAggregator", jwt.Audiences);
+    }
+
+    [Fact]
+    public async Task WrongPassword_Returns401() =>
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Post("demo", "nope")).StatusCode);
+
+    [Fact]
+    public async Task EmptyFields_Returns400() =>
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post("", "")).StatusCode);
+
+    // shortcut: /api/statistics doesn't exist yet, but the fallback policy 401s before routing 404s; add the valid-token 200 test once it lands.
+    [Fact]
+    public async Task NoToken_Returns401() =>
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/api/statistics")).StatusCode);
+    
+}
