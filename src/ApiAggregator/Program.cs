@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using ApiAggregator.Auth;
 using ApiAggregator.Models;
 using ApiAggregator.Services;
+using ApiAggregator.Sources;
 using ApiAggregator.Statistics;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,7 +17,17 @@ builder.Services.AddMemoryCache();
 builder.Services.Configure<AggregationOptions>(builder.Configuration.GetSection("Aggregation"));
 builder.Services.Configure<StatisticsOptions>(builder.Configuration.GetSection("Statistics"));
 builder.Services.AddSingleton<StatisticsStore>();
+builder.Services.Configure<WeatherOptions>(builder.Configuration.GetSection("Sources:Weather"));
+builder.Services.Configure<NewsOptions>(builder.Configuration.GetSection("Sources:News"));
+builder.Services.Configure<SpotifyOptions>(builder.Configuration.GetSection("Sources:Spotify"));
 builder.Services.AddScoped<AggregationService>();
+
+var resilience = builder.Configuration.GetSection("Resilience");
+builder.Services.AddExternalSource<WeatherSource>("Weather", resilience);
+builder.Services.AddExternalSource<NewsSource>("News", resilience);
+builder.Services.AddExternalSource<SpotifySource>("Spotify", resilience);
+// Token client: resilient but not timed, so the token call isn't counted in statistics.
+builder.Services.AddHttpClient(SpotifySource.AuthClientName).AddStandardResilienceHandler(resilience);
 
 var app = builder.Build();
 

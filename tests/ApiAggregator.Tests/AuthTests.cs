@@ -7,6 +7,7 @@ namespace ApiAggregator.Tests;
 public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private record Resp(string AccessToken, DateTimeOffset ExpiresAt);
+    private record Stat(string Api, int TotalRequests);
 
     private Task<HttpResponseMessage> Post(string user, string pass) =>
         factory.CreateClient().PostAsJsonAsync("/auth/token", new { username = user, password = pass });
@@ -42,6 +43,11 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", token);
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/statistics")).StatusCode);
+        var response = await client.GetAsync("/api/statistics");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stats = await response.Content.ReadFromJsonAsync<List<Stat>>();
+        Assert.Equal(["Weather", "News", "Spotify"], stats!.Select(s => s.Api));
+        Assert.All(stats!, s => Assert.Equal(0, s.TotalRequests));
     }
 }
