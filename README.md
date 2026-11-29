@@ -1,6 +1,6 @@
 # API Aggregator
 
-An ASP.NET Core (.NET 10) web API that calls three external APIs in parallel and returns one merged, filterable, sortable list. The sources are OpenWeatherMap (current weather for a city), NewsAPI (articles for a query) and Spotify (tracks for a query). Endpoints are protected with JWT. Results are cached in memory, failed sources fall back to stale data, and the API keeps request statistics per external API.
+An ASP.NET Core (.NET 10) web API that calls three external APIs in parallel and returns one merged, filterable, sortable list. The sources are OpenWeatherMap (current weather for a city), NewsAPI (articles for a query) and Spotify (tracks for a query). Endpoints are protected with JWT, and the aggregate endpoint is rate limited per user. Results are cached in memory, failed sources fall back to stale data, and the API keeps request statistics per external API.
 
 ## Setup
 
@@ -145,6 +145,8 @@ Source statuses:
 
 The response is 200 even when every source fails. Check `sources`.
 
+Rate limit: each user can make 10 requests per 60 seconds (fixed window, counted per user from the token's `sub` claim). Further requests in the same window get 429 Too Many Requests, with no body and no `Retry-After` header. Only this endpoint is limited. The window resets all at once, so up to 20 requests can land in a short burst across a window boundary.
+
 Invalid input returns 400 with ProblemDetails, for example `?city=athens&sortBy=price`. (Sending neither `city` nor `query` also returns 400.)
 
 ```json
@@ -205,6 +207,8 @@ Defaults live in `src/ApiAggregator/appsettings.json`. Keys not listed there fal
 | `Aggregation:StaleHours` | `24` | how long the fallback copy is kept |
 | `Statistics:FastMs` | `200` | below this is fast |
 | `Statistics:SlowMs` | `500` | above this is slow |
+| `RateLimiting:PermitLimit` | `10` | requests per user per window on `/api/aggregate`. Must be above 0 |
+| `RateLimiting:WindowSeconds` | `60` | window length. Must be above 0 |
 | `Resilience:AttemptTimeout:Timeout` | `00:00:10` | per attempt |
 | `Resilience:TotalRequestTimeout:Timeout` | `00:00:30` | all attempts together |
 | `Jwt:Issuer` / `Jwt:Audience` | `ApiAggregator` | in appsettings |
@@ -279,4 +283,4 @@ Unit tests:
 Integration tests (the real app through `WebApplicationFactory`, with a fake source replacing the real ones):
 
 - `AuthTests`: valid login, wrong password (401), empty fields (400), no token (401), valid token (200)
-- `AggregateEndpointTests`: invalid queries return 400 ProblemDetails, a valid query returns 200 with lowercase status values
+- `AggregateEndpointTests`: invalid queries return 400 ProblemDetails, a valid query returns 200 with lowercase status values, the request after the rate limit returns 429
