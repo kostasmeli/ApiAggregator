@@ -5,6 +5,9 @@ using ApiAggregator.Models;
 using ApiAggregator.Services;
 using ApiAggregator.Sources;
 using ApiAggregator.Statistics;
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 
@@ -29,6 +32,22 @@ builder.Services.AddMemoryCache();
 builder.Services.Configure<AggregationOptions>(builder.Configuration.GetSection("Aggregation"));
 builder.Services.Configure<StatisticsOptions>(builder.Configuration.GetSection("Statistics"));
 builder.Services.AddSingleton<StatisticsStore>();
+builder.Services.Configure<RateLimitingOptions>(builder.Configuration.GetSection("RateLimiting"));
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Fixed window per user.
+    o.AddPolicy("aggregate", context =>
+    {
+        var limits = context.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+        var user = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.User.FindFirstValue("sub") ?? "anonymous";
+        return RateLimitPartition.GetFixedWindowLimiter(user, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = limits.PermitLimit,
+            Window = TimeSpan.FromSeconds(limits.WindowSeconds)
+        });
+    });
+});
 builder.Services.Configure<WeatherOptions>(builder.Configuration.GetSection("Sources:Weather"));
 builder.Services.Configure<NewsOptions>(builder.Configuration.GetSection("Sources:News"));
 builder.Services.Configure<SpotifyOptions>(builder.Configuration.GetSection("Sources:Spotify"));
@@ -53,9 +72,8 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 
 app.Run();
-
-public partial class Program;

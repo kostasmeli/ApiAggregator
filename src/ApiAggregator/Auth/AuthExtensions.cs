@@ -34,6 +34,7 @@ public static class AuthExtensions
                 };
             });
 
+        // By default, any endpoint requires the user to be authenticated.
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         return services;

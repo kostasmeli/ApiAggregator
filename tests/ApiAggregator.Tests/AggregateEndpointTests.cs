@@ -4,7 +4,10 @@ using System.Text.Json;
 using ApiAggregator.Models;
 using ApiAggregator.Sources;
 using ApiAggregator.Tests.Fakes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -18,9 +21,9 @@ public class AggregateEndpointTests(ApiFactory factory) : IClassFixture<ApiFacto
         new AggregatedItem("Fake", "weather", "Athens: 18C", null, DateTimeOffset.UtcNow, null));
 
     // Logged-in client whose three real sources are replaced by the fake, so no test makes real HTTP calls.
-    private async Task<HttpClient> LoginAsync()
+    private async Task<HttpClient> LoginAsync(WebApplicationFactory<Program>? baseFactory = null)
     {
-        var client = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        var client = (baseFactory ?? factory).WithWebHostBuilder(b => b.ConfigureTestServices(s =>
         {
             s.RemoveAll<IExternalSource>();
             s.AddSingleton<IExternalSource>(_fake);
@@ -60,5 +63,21 @@ public class AggregateEndpointTests(ApiFactory factory) : IClassFixture<ApiFacto
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(1, body.GetProperty("totalItems").GetInt32());
         Assert.Equal("ok", body.GetProperty("sources")[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task ExceedingPermitLimit_Returns429()
+    {
+        var limited = factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
+            c.AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:PermitLimit"] = "2" })));
+        var client = await LoginAsync(limited);
+
+        var first = await client.GetAsync("/api/aggregate?city=athens");
+        var second = await client.GetAsync("/api/aggregate?city=athens");
+        var third = await client.GetAsync("/api/aggregate?city=athens");
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
     }
 }
